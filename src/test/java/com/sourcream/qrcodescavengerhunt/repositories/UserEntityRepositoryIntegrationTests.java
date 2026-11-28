@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
@@ -76,5 +78,64 @@ public class UserEntityRepositoryIntegrationTests {
 
         Optional<UserEntity> result = underTest.findByEmail(user.getEmail());
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    public void testThatUsersCanBeSearchedByFullName() {
+        underTest.save(TestDataUtil.createTestUserA());
+        underTest.save(TestDataUtil.createTestUserB());
+        underTest.save(TestDataUtil.createTestUserC());
+
+        Slice<UserEntity> result = underTest.searchUsers("Jane", PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getFullname()).isEqualTo("Jane Smith");
+    }
+
+    @Test
+    public void testThatUsersCanBeSearchedByEmail() {
+        underTest.save(TestDataUtil.createTestUserA());
+        underTest.save(TestDataUtil.createTestUserB());
+
+        Slice<UserEntity> result = underTest.searchUsers("jane.smith@example.com", PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getEmail()).isEqualTo("jane.smith@example.com");
+    }
+
+    @Test
+    public void testThatUserSearchIsCaseInsensitive() {
+        underTest.save(TestDataUtil.createTestUserA());
+
+        Slice<UserEntity> result = underTest.searchUsers("JOHN DOE", PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).hasSize(1);
+    }
+
+    @Test
+    public void testThatEmptyUserSearchReturnsAllUsers() {
+        underTest.save(TestDataUtil.createTestUserA());
+        underTest.save(TestDataUtil.createTestUserB());
+        underTest.save(TestDataUtil.createTestUserC());
+
+        Slice<UserEntity> result = underTest.searchUsers("", PageRequest.of(0,10));
+
+        assertThat(result.getContent()).hasSize(3);
+    }
+
+    @Test
+    public void testThatUserSearchSupportsPagination() {
+        underTest.save(TestDataUtil.createTestUserA());
+        underTest.save(TestDataUtil.createTestUserB());
+        underTest.save(TestDataUtil.createTestUserC());
+
+        Slice<UserEntity> firstPage = underTest.searchUsers("", PageRequest.of(0,2));
+        Slice<UserEntity> secondPage = underTest.searchUsers("", PageRequest.of(1,2));
+
+        assertThat(firstPage.getContent()).hasSize(2);
+        assertThat(firstPage.hasNext()).isTrue();
+
+        assertThat(secondPage.getContent()).hasSize(1);
+        assertThat(secondPage.hasNext()).isFalse();
     }
 }

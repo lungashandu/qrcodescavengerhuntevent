@@ -1,9 +1,9 @@
 package com.sourcream.qrcodescavengerhunt.repositories;
 
 import com.sourcream.qrcodescavengerhunt.TestDataUtil;
-import com.sourcream.qrcodescavengerhunt.domain.entities.EventEntity;
-import com.sourcream.qrcodescavengerhunt.domain.entities.EventVisibility;
-import com.sourcream.qrcodescavengerhunt.domain.entities.UserEntity;
+import com.sourcream.qrcodescavengerhunt.domain.entities.*;
+import com.sourcream.qrcodescavengerhunt.domain.projection.AdminEventSearchProjection;
+import com.sourcream.qrcodescavengerhunt.domain.projection.EventTimeProjection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,11 +27,16 @@ public class EventEntityRepositoryIntegrationTests {
 
     private final EventRepository underTest;
     private final UserRepository userRepository;
+    private final LocationRepository locationRepository;
+    private final ProgressRepository progressRepository;
+
 
     @Autowired
-    public EventEntityRepositoryIntegrationTests(EventRepository underTest, UserRepository userRepository){
+    public EventEntityRepositoryIntegrationTests(EventRepository underTest, UserRepository userRepository, LocationRepository locationRepository, ProgressRepository progressRepository){
         this.underTest = underTest;
         this.userRepository = userRepository;
+        this.locationRepository = locationRepository;
+        this.progressRepository = progressRepository;
     }
 
     @Test
@@ -187,7 +192,160 @@ public class EventEntityRepositoryIntegrationTests {
         assertThat(result.hasNext()).isFalse();
         assertThat(result.getNumber()).isZero();
         assertThat(result.getSize()).isEqualTo(10);
+    }
 
+    @Test
+    public void testThatAdminCanSearchEventsByName() {
+        UserEntity user = userRepository.save(TestDataUtil.createTestUserA());
 
+        EventEntity event = TestDataUtil.createTestEventA(user);
+        underTest.save(event);
+
+        Pageable pageable = PageRequest.of(0, 10);
+
+        Slice<AdminEventSearchProjection> result = underTest.searchAdminEvents("Summer", pageable);
+
+        assertThat(result.getContent()).hasSize(1);
+
+        AdminEventSearchProjection found = result.getContent().get(0);
+
+        assertThat(found.getEventName()).isEqualTo(event.getEventName());
+
+        assertThat(found.getCreator()).isEqualTo(event.getUserEntity().getFullname());
+    }
+
+    @Test
+    public void testThatAdminCanSearchEventsByCreatorName() {
+        UserEntity userA = userRepository.save(TestDataUtil.createTestUserA());
+        UserEntity userB = userRepository.save(TestDataUtil.createTestUserB());
+
+        underTest.save(TestDataUtil.createTestEventA(userA));
+        underTest.save(TestDataUtil.createTestEventB(userB));
+
+        Slice<AdminEventSearchProjection> result = underTest.searchAdminEvents("Jane Smith", PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).hasSize(1);
+
+        assertThat(result.getContent().get(0).getCreator()).isEqualTo("Jane Smith");
+    }
+
+    @Test
+    public void testThatAdminCanSearchEventsByCreatorEmail() {
+        UserEntity user = userRepository.save(TestDataUtil.createTestUserA());
+
+        underTest.save(TestDataUtil.createTestEventA(user));
+
+        Slice<AdminEventSearchProjection> result = underTest.searchAdminEvents("john.doe@example.com", PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getCreator()).isEqualTo("John Doe");
+    }
+
+    @Test
+    public void testThatAdminSearchReturnsCorrectLocationAndParticipantCounts() {
+        UserEntity creator = userRepository.save(TestDataUtil.createTestUserA());
+        UserEntity participantA = userRepository.save(TestDataUtil.createTestUserB());
+        UserEntity participantB = userRepository.save(TestDataUtil.createTestUserC());
+
+        EventEntity event = underTest.save(TestDataUtil.createTestEventA(creator));
+
+        LocationEntity locationA = TestDataUtil.createTestLocationA(event);
+        LocationEntity locationB = TestDataUtil.createTestLocationB(event);
+        LocationEntity locationC = TestDataUtil.createTestLocationC(event);
+
+        locationRepository.saveAll(List.of(locationA, locationB, locationC));
+
+        ProgressEntity progressA = TestDataUtil.createTestProgressA(participantA, event, locationA);
+        ProgressEntity progressB = TestDataUtil.createTestProgressB(participantA, event, locationB);
+        ProgressEntity progressC = TestDataUtil.createTestProgressC(participantB, event, locationC);
+
+        progressRepository.saveAll(List.of(progressA, progressB, progressC));
+
+        Slice<AdminEventSearchProjection> result = underTest.searchAdminEvents("Summer", PageRequest.of(0, 10));
+
+        AdminEventSearchProjection found = result.getContent().get(0);
+
+        assertThat(found.getNumberOfLocations()).isEqualTo(3);
+        assertThat(found.getParticipants()).isEqualTo(2);
+    }
+
+    @Test
+    public void testThatAdminSearchReturnsZeroForEventsWithoutLocationsOrParticipants() {
+        UserEntity creator = userRepository.save(TestDataUtil.createTestUserA());
+
+        EventEntity event = underTest.save(TestDataUtil.createTestEventA(creator));
+
+        Slice<AdminEventSearchProjection> result = underTest.searchAdminEvents("Summer", PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).hasSize(1);
+
+        AdminEventSearchProjection found = result.getContent().get(0);
+
+        assertThat(found.getNumberOfLocations()).isZero();
+        assertThat(found.getParticipants()).isZero();
+    }
+
+    @Test
+    public void testThatEmptyAdminEventSearchReturnsAllEvents() {
+        UserEntity user = userRepository.save(TestDataUtil.createTestUserA());
+
+        underTest.save(TestDataUtil.createTestEventA(user));
+        underTest.save(TestDataUtil.createTestEventB(user));
+        underTest.save(TestDataUtil.createTestEventC(user));
+
+        Slice<AdminEventSearchProjection> result = underTest.searchAdminEvents("", PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).hasSize(3);
+    }
+
+    @Test
+    public void testThatAdminSearchIncludesPrivateEvents() {
+        UserEntity user = userRepository.save(TestDataUtil.createTestUserA());
+
+        EventEntity event = TestDataUtil.createTestEventA(user);
+        event.setVisibility(EventVisibility.PRIVATE);
+
+        underTest.save(event);
+
+        Slice<AdminEventSearchProjection> result = underTest.searchAdminEvents("", PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).hasSize(1);
+    }
+
+    @Test
+    public void testThatAdminEventSearchSupportsPagination() {
+        UserEntity user = userRepository.save(TestDataUtil.createTestUserA());
+
+        underTest.save(TestDataUtil.createTestEventA(user));
+        underTest.save(TestDataUtil.createTestEventB(user));
+        underTest.save(TestDataUtil.createTestEventC(user));
+
+        Slice<AdminEventSearchProjection> firstPage = underTest.searchAdminEvents("", PageRequest.of(0, 2));
+
+        Slice<AdminEventSearchProjection> secondPage = underTest.searchAdminEvents("", PageRequest.of(1, 2));
+
+        assertThat(firstPage.getContent()).hasSize(2);
+        assertThat(firstPage.hasNext()).isTrue();
+
+        assertThat(secondPage.getContent()).hasSize(1);
+        assertThat(secondPage.hasNext()).isFalse();
+
+        assertThat(firstPage.getContent()).extracting(AdminEventSearchProjection::getEventId)
+                .doesNotContain(secondPage.getContent().get(0).getEventId());
+    }
+
+    @Test
+    public void testThatEventTimestampCanBeRetrievedUsingProjection() {
+        UserEntity user = userRepository.save(TestDataUtil.createTestUserA());
+
+        EventEntity event = underTest.save(TestDataUtil.createTestEventC(user));
+
+        List<EventTimeProjection> results = underTest.findAllProjectedBy();
+
+        assertThat(results).hasSize(1);
+
+        assertThat(results.get(0).getStartTime()).isEqualTo(event.getStartTime());
+
+        assertThat(results.get(0).getEndTime()).isEqualTo(event.getEndTime());
     }
 }
