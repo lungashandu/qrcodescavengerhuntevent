@@ -22,7 +22,7 @@ public class WithMockOidcUserSecurityContextFactory implements WithSecurityConte
 
         List<SimpleGrantedAuthority> authorities = new ArrayList<>();
         for (String role : annotation.roles()){
-            authorities.add(new SimpleGrantedAuthority("Role_" + role));
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
         }
 
         OidcIdToken idToken = new OidcIdToken(
