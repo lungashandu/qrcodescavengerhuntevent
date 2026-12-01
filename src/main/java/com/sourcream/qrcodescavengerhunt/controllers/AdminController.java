@@ -34,7 +34,7 @@ public class AdminController {
         return ResponseEntity.ok(adminService.searchUsers(search, pageable));
     }
 
-    @PatchMapping("users/{userId}/role")
+    @PatchMapping("/users/{userId}/role")
     public ResponseEntity<?> updateUserRole(@PathVariable Long userId, @Valid @RequestBody RoleUpdateRequest request) {
         UserDto updatedUser = adminService.updateUserRole(userId, request.role());
         return ResponseEntity.ok(updatedUser);
