@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.ByteArrayOutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.UUID;
 
 @Component
@@ -97,12 +98,25 @@ public class QRCodeGenerator {
                 throw new IllegalArgumentException("QR Code byte array must not be null or empty");
             }
 
+            String downloadToken = UUID.randomUUID().toString();
+
             BlobId blobId = BlobId.of(BUCKET_NAME, fileName);
-            BlobInfo blobInfo = BlobInfo.newBuilder(blobId).setContentType("image/png").build();
+
+            BlobInfo blobInfo = BlobInfo.newBuilder(blobId)
+                    .setContentType("image/png")
+                    .setMetadata(Map.of(
+                            "firebaseStorageDownloadTokens",
+                            downloadToken
+                    ))
+                    .build();
 
             storage.create(blobInfo, qrCodeBytes);
 
-            return String.format("https://firebasestorage.googleapis.com/v0/b/%s/o/%s?alt=media",BUCKET_NAME, URLEncoder.encode(fileName, StandardCharsets.UTF_8));
+            return String.format(
+                    "https://firebasestorage.googleapis.com/v0/b/%s/o/%s?alt=media&token=%s",
+                    BUCKET_NAME,
+                    URLEncoder.encode(fileName, StandardCharsets.UTF_8),
+                    downloadToken);
 
         } catch (IllegalArgumentException e) {
             logger.warn("Invalid input for Firebase QR code upload: {}", e.getMessage());

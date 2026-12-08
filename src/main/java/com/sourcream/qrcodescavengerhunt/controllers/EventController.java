@@ -93,6 +93,15 @@ public class EventController {
                 .map(eventMapper::mapTo)
                 .collect(Collectors.toList());
 
+        if(eventDtos.isEmpty()) {
+            logger.info("Found no events requested by user");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                    "message", "No events found",
+                    "timestamp", Instant.now()
+            ));
+
+        }
+
         logger.info("Authenticated user's events were successfully retrieved from the database");
         return ResponseEntity.ok(eventDtos);
     }

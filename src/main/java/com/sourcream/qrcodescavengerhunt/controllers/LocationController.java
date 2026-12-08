@@ -72,28 +72,6 @@ public class LocationController {
 
     }
 
-
-    @GetMapping("/locations/by-event")
-    public ResponseEntity<?> getLocationsByEvent(@RequestBody EventDto event){
-        if (event == null) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "error", "Event is null, cannot retrieve locations with null event",
-                    "timestamp", Instant.now()
-            ));
-        }
-
-        System.out.println(event);
-
-        EventEntity eventEntity = eventMapper.mapFrom(event);
-        List<LocationEntity> locations = locationService.getLocationByEvent(eventEntity);
-        List<LocationDto> locationDtos = locations.stream().map(locationMapper::mapTo).collect(Collectors.toList());
-
-        logger.info("Locations form event {} were successfully retrieved from the database", event.getId());
-
-        return ResponseEntity.ok(locationDtos);
-
-    }
-
     @GetMapping("/locations/event/{id}")
     public ResponseEntity<?> getLocationsByEventId(@PathVariable("id") Long id) {
         if (id == null || id == 0) {
@@ -105,6 +83,13 @@ public class LocationController {
 
         List<LocationEntity> locations = locationService.getLocationByEventId(id);
         List<LocationDto> locationDtos = locations.stream().map(locationMapper::mapTo).toList();
+
+        if (locationDtos.isEmpty()){
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                    "message", "No locations have been created for this event",
+                    "timestamp", Instant.now()
+            ));
+        }
 
         return ResponseEntity.ok(locationDtos);
     }
