@@ -109,7 +109,7 @@ public class ProgressController {
 
         if (leaderboard.isEmpty()) {
             logger.info("No leaderboard data found for eventId = {}", eventId);
-            return ResponseEntity.ok(Map.of(
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
                     "message", "No leaderboard data available yet for this event",
                     "timestamp", Instant.now()
             ));
